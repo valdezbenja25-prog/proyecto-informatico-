@@ -1,0 +1,154 @@
+// #define CALIBRACION
+
+#define PIN_BOTON 2
+#define PIN_PIR 4
+#define PIN_TRIG 5
+#define PIN_ECHO 6
+#define PIN_BUZZER 7
+#define PIN_ROJO 9
+#define PIN_AZUL 10
+#define PIN_VERDE 11
+
+#define PIN_LDR A0
+#define PIN_TEMP A1
+#define PIN_POTE A2
+
+int modo = 1;
+int estadoBotonAnterior = HIGH;
+int contadorTiempo = 0;
+int estadoParpadeo = LOW;
+
+void setup() {
+  pinMode(PIN_BOTON, INPUT_PULLUP);
+  pinMode(PIN_PIR, INPUT);
+  pinMode(PIN_TRIG, OUTPUT);
+  pinMode(PIN_ECHO, INPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+  pinMode(PIN_ROJO, OUTPUT);
+  pinMode(PIN_AZUL, OUTPUT);
+  pinMode(PIN_VERDE, OUTPUT);
+
+  Serial.begin(9600);
+}
+
+void loop() {
+  int estadoBotonActual = digitalRead(PIN_BOTON);
+
+  if (estadoBotonActual == LOW && estadoBotonAnterior == HIGH) {
+    modo = modo + 1;
+    if (modo > 3) {
+      modo = 1;
+    }
+    contadorTiempo = 0;
+    delay(50);
+  }
+  estadoBotonAnterior = estadoBotonActual;
+
+  int hayMovimiento = digitalRead(PIN_PIR);
+
+  int lecturaLDR = analogRead(PIN_LDR);
+  int luzPorcentaje = map(lecturaLDR, 6, 679, 0, 100);
+  if (luzPorcentaje < 0) luzPorcentaje = 0;
+  if (luzPorcentaje > 100) luzPorcentaje = 100;
+
+  int lecturaTemp = analogRead(PIN_TEMP);
+  int temperaturaC = map(lecturaTemp, 20, 358, -40, 125);
+
+  int lecturaPote = analogRead(PIN_POTE);
+  int potePorcentaje = map(lecturaPote, 0, 1023, 0, 100);
+
+  digitalWrite(PIN_TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(PIN_TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(PIN_TRIG, LOW);
+  int ecoDetectado = digitalRead(PIN_ECHO);
+
+  if (modo == 1) {
+    digitalWrite(PIN_BUZZER, LOW);
+
+    if (hayMovimiento == HIGH && luzPorcentaje < 30) {
+      analogWrite(PIN_ROJO, 255);
+      analogWrite(PIN_VERDE, 255);
+      analogWrite(PIN_AZUL, 255);
+    } 
+    else if (hayMovimiento == HIGH && luzPorcentaje >= 30) {
+      analogWrite(PIN_ROJO, 0);
+      analogWrite(PIN_VERDE, 255);
+      analogWrite(PIN_AZUL, 0);
+    } 
+    else {
+      analogWrite(PIN_ROJO, 0);
+      analogWrite(PIN_VERDE, 0);
+      analogWrite(PIN_AZUL, 0);
+    }
+
+    #ifdef CALIBRACION
+      Serial.print("CALIBRACION -> LDR (%): ");
+      Serial.print(luzPorcentaje);
+      Serial.print(" | PIR: ");
+      Serial.println(hayMovimiento);
+      delay(200);
+    #endif
+  }
+
+  else if (modo == 2) {
+    digitalWrite(PIN_BUZZER, LOW);
+
+    if (hayMovimiento == HIGH) {
+      analogWrite(PIN_VERDE, 0);
+      analogWrite(PIN_AZUL, 0);
+
+      if (contadorTiempo >= 100) {
+        if (estadoParpadeo == LOW) {
+          estadoParpadeo = HIGH;
+          analogWrite(PIN_ROJO, 255);
+        } else {
+          estadoParpadeo = LOW;
+          analogWrite(PIN_ROJO, 0);
+        }
+        contadorTiempo = 0;
+      }
+    } 
+    else {
+      int brilloAzul = map(luzPorcentaje, 0, 100, 255, 0);
+
+      analogWrite(PIN_ROJO, 0);
+      analogWrite(PIN_VERDE, 0);
+      analogWrite(PIN_AZUL, brilloAzul);
+      contadorTiempo = 0;
+    }
+  }
+
+  else if (modo == 3) {
+    digitalWrite(PIN_BUZZER, LOW);
+    analogWrite(PIN_ROJO, 0);
+    analogWrite(PIN_VERDE, 0);
+    analogWrite(PIN_AZUL, 0);
+
+    if (contadorTiempo >= 500) {
+      Serial.print("Modo: ");
+      Serial.print(modo);
+      Serial.print(" | Luz: ");
+      Serial.print(luzPorcentaje);
+      Serial.print("% | PIR: ");
+
+      if (hayMovimiento == HIGH) {
+        Serial.print("MOVIMIENTO DETECTADO");
+      } else {
+        Serial.print("ZONA DESPEJADA");
+      }
+
+      Serial.print(" | Temp: ");
+      Serial.print(temperaturaC);
+      Serial.print("C | Pote: ");
+      Serial.print(potePorcentaje);
+      Serial.println("%");
+
+      contadorTiempo = 0;
+    }
+  }
+
+  delay(10);
+  contadorTiempo = contadorTiempo + 10;
+}
